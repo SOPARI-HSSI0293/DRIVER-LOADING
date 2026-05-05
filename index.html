@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Driver Delivery App</title>
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; padding: 20px; background-color: #f9f9f9; }
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        #reader { width: 100%; max-width: 400px; margin: 0 auto; }
+        .btn { background: #0056b3; color: white; padding: 10px 15px; border: none; border-radius: 5px; width: 100%; font-size: 16px; cursor: pointer; }
+        .btn:disabled { background: #cccccc; }
+        .success-text { color: green; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h3 style="text-align: center; margin-top: 0;">Scan Dokumen Pengiriman</h3>
+        <div id="reader"></div>
+    </div>
+
+    <div class="card" id="data-container" style="display: none;">
+        <h4>Detail Pengiriman:</h4>
+        <p><strong>No LR:</strong> <span id="val-lr"></span></p>
+        <p><strong>Customer:</strong> <span id="val-customer"></span></p>
+        <p><strong>No Kendaraan:</strong> <span id="val-truck"></span></p>
+        <p><strong>Quantity:</strong> <span id="val-qty"></span></p>
+        
+        <button id="btn-start" class="btn" onclick="startTracking()">Mulai Perjalanan & Kirim Lokasi</button>
+        <p id="status-msg" style="text-align: center; margin-top: 10px;"></p>
+    </div>
+
+    <script>
+        // GANTI DENGAN URL GAS BAPAK/IBU
+        const GAS_URL = "https://script.google.com/macros/s/AKfycbywuV_b-3DRY5aooNxwGtYdTlVx5beeHKkKIoqPs_uw2ENBw9wD5F_WlKvz1qPESeOL/exec"; 
+        
+        let deliveryData = {};
+        let trackingInterval;
+
+        // Inisialisasi Scanner
+        const html5QrcodeScanner = new Html5QrcodeScanner("reader", { fps: 10, qrbox: {width: 250, height: 250} }, false);
+        html5QrcodeScanner.render(onScanSuccess, onScanFailure);
+
+        function onScanSuccess(decodedText, decodedResult) {
+            // Format QR: L20260429044;PT. SHARP ELECTRONICS INDONESIA;B 9695 YO;8394
+            const parts = decodedText.split(';');
+            if(parts.length >= 4) {
+                deliveryData = {
+                    no_lr: parts[0],
+                    customer: parts[1],
+                    no_truck: parts[2],
+                    quantity: parts[3]
+                };
+
+                document.getElementById('val-lr').innerText = deliveryData.no_lr;
+                document.getElementById('val-customer').innerText = deliveryData.customer;
+                document.getElementById('val-truck').innerText = deliveryData.no_truck;
+                document.getElementById('val-qty').innerText = deliveryData.quantity;
+
+                document.getElementById('data-container').style.display = 'block';
+                html5QrcodeScanner.clear(); // Hentikan kamera setelah berhasil
+            } else {
+                alert("Format QR Code tidak sesuai prosedur.");
+            }
+        }
+
+        function onScanFailure(error) { /* Abaikan error pembacaan frame per detik */ }
+
+        function startTracking() {
+            document.getElementById('btn-start').disabled = true;
+            document.getElementById('btn-start').innerText = "Sedang Melacak Posisi...";
+            document.getElementById('status-msg').innerText = "Aplikasi akan mengirim koordinat setiap 5 menit.";
+            document.getElementById('status-msg').className = "success-text";
+
+            // Kirim pertama kali langsung
+            sendLocation(); 
+            // Set interval setiap 5 menit (300000 ms)
+            trackingInterval = setInterval(sendLocation, 300000); 
+        }
+
+        function sendLocation() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(position => {
+                    const payload = {
+                        ...deliveryData,
+                        latitude: position.coords.latitude,
+                        longitude: position.coords.longitude
+                    };
+
+                    fetch(GAS_URL, {
+                        method: 'POST',
+                        body: JSON.stringify(payload),
+                        headers: { "Content-Type": "text/plain;charset=utf-8" } // Pakai text/plain untuk bypass CORS preflight di GAS
+                    }).then(response => console.log("Data terkirim"))
+                      .catch(error => console.error("Gagal mengirim:", error));
+
+                }, error => {
+                    alert("Gagal mengambil GPS. Pastikan izin lokasi aktif.");
+                }, { enableHighAccuracy: true });
+            } else {
+                alert("Browser tidak mendukung Geolocation.");
+            }
+        }
+    </script>
+</body>
+</html>
